@@ -1,69 +1,92 @@
 # Tree-Based Visualization of Data Interaction Effects in Data Pruning
 
-Research project investigating how **combinations of training examples interact** to influence a
-neural network's prediction on individual test samples — going beyond classical, single-example
-data attribution (leave-one-out / Data Shapley) towards **higher-order interaction effects**
-between training points. The methodology and an interactive Streamlit dashboard are demonstrated on
-a CNN trained on FashionMNIST.
+Research project (Forschungsarbeit) exploring whether a **tree-based structure can visualize
+interaction effects between training examples**, in order to better understand and improve **data
+pruning** decisions. Conducted at the [Fraunhofer Institute for Manufacturing Engineering and
+Automation (IPA)](https://www.ipa.fraunhofer.de/) / University of Stuttgart (Dec 2024 – May 2025),
+supervised by Prof. Dr. Marco Huber and M.Sc. Danilo Brajovic. Methodology and results are
+demonstrated with a CNN trained on FashionMNIST, via an interactive Streamlit dashboard.
 
 <p align="center">
-  <img src="docs/figures/top_bottom_influence.png" alt="Top and bottom influential training examples for a test sample" width="850">
+  <img src="docs/figures/tree_visualization.png" alt="Interactive tree visualization of training-point interaction effects" width="850">
 </p>
+<p align="center"><em>Interactive tree view: each node is a specific combination of training points, colored by the
+resulting model accuracy on a chosen test example.</em></p>
+
+## Research question
+
+> Can a tree structure be used to visualize interactions, in order to improve and understand data
+> pruning?
+
+Broken into three sub-questions, answered in the results below:
+1. Is a tree structure suitable for visualizing interaction effects?
+2. Do non-trivial interaction effects actually exist between training points?
+3. Can the resulting insights be used for data pruning decisions?
 
 ## Motivation
 
-Data attribution methods (e.g. TRAK, Data Shapley, influence functions) typically ask: *"How much
-does removing training example X change the model's accuracy on test example Y?"* — one training
-point at a time. In practice, training examples rarely act independently: two examples might be
-redundant (their combined effect is smaller than the sum of their individual effects), or
-synergistic (their combined effect is larger). This project makes those **interaction effects**
-visible and quantifiable by:
+Established data attribution and data valuation methods — Shapley values, influence functions,
+[TRAK](https://arxiv.org/abs/2303.14186), [STI-KNN](https://arxiv.org/abs/2304.01224),
+[OpenDataVal](https://arxiv.org/abs/2306.10577) — quantify the influence of training points under
+an implicit **additivity assumption**: a training set's effect is modeled as the sum of independent,
+per-point contributions. This is often false for non-linear models. Two training points can be:
 
-1. Building a **tree of all subset combinations** of a small set of candidate training indices, and
-   empirically measuring the model's accuracy on a fixed test point for every subset.
-2. Computing a **Shapley-style interaction index** on that tree to isolate the "synergy" that is
-   *not* explained by the individual (first-order) contributions.
-3. Visualizing the resulting tree, distributions, and top/bottom-influential examples interactively.
+- **Synergistic**: their combined effect on a prediction exceeds the sum of their individual effects.
+- **Antagonistic**: they counteract each other.
+- **Test-point-dependent**: helpful for one test case, harmful for another.
+
+For data pruning — removing training points to shrink a dataset — ignoring these effects is
+risky: a point with a negligible *individual* effect may be essential in combination with another,
+and would be wrongly discarded by additive scoring. This project makes such interactions visible and
+measurable rather than assumed away.
 
 ## Method
 
-**1. Baseline data attribution.** For a large number of random training subsets, the model is
-retrained and evaluated per test example, producing an influence score per (train, test) pair
-(`data_attribution.py`, `TRAK_code_.py`, `fashion_mnist_attribution.py`). This surfaces the most
-and least helpful training examples for a given prediction (`top_bottom_analysis.py`) and their
-distribution across the dataset (`plotly_distributions.py`, `echarts_distributions.py`).
+**1. Model & dataset ([`cnn_model.py`](src/cnn_model.py), [`data_utils.py`](src/data_utils.py)).**
+A compact CNN (4 conv blocks, 16→32→64→128 filters, batchnorm + ReLU, max-pooling after the first
+three blocks, global average pooling, FC head 128→64→10, dropout 0.3) is trained on
+[FashionMNIST](https://github.com/zalandoresearch/fashion-mnist). For tractability, a fixed random
+subset of *n* = 10,000 (of the 60,000 training images) is used, and **7,000 independent training
+runs** are performed, each on a random subset of 50–1,000 points, evaluated on the full test set.
+
+**2. Data attribution matrix ([`data_attribution.py`](src/data_attribution.py),
+[`TRAK_code_.py`](src/TRAK_code_.py)).** From the 7,000 runs, a 10,000×10,000 attribution matrix *A*
+is approximated: for each (train index *k*, test index *j*) pair, `A[j,k] ≈ mean_accuracy(j | k
+included) − mean_accuracy(j | k excluded)` — a Leave-One-Out-style influence estimate obtained by
+averaging over many random contexts instead of exhaustive retraining.
 
 <p align="center">
-  <img src="docs/figures/influence_distribution.png" alt="Distribution of influence values across all test instances" width="500">
-  <img src="docs/figures/cluster_kmeans.png" alt="K-means clustering of influence values" width="420">
+  <img src="docs/figures/attribution_matrix.png" alt="Attribution matrix heatmap" width="480">
 </p>
 
-**2. Interaction tree ("Baumstruktur").** For a fixed test example and a small candidate set of
-training indices, every subset (the *powerset*) of those indices is evaluated: the model is
-retrained multiple times per subset with the fixed subset always included/excluded and a random
-background of additional training points, then the mean accuracy and variance on the test point are
-recorded as a tree node (`Baumstruktur.py`, `danilo_baum.py`). Depth in the tree corresponds to
-subset size (`build_tree`, depth = number of jointly considered training examples).
+**3. Heuristic candidate selection ([`top_bottom_analysis.py`](src/top_bottom_analysis.py),
+[`cluster_code.py`](src/cluster_code.py)).** A full pairwise interaction analysis over 10,000 points
+is infeasible (~50 million pairs). A heuristic instead selects ~10–30 test instances (highest
+variance / highest / lowest average influence) and, per test instance, ~20–50 candidate training
+points (top/lowest influence, class-based pairs), reducing the search space from `O(n²·m)` to
+`O(k²·t)`.
 
-**3. Interaction index.** On top of the tree, `interaction_shap_index.py` implements the
-**Faith-SHAP interaction index** ("Faith-SHAP: The Faithful Shapley Interaction Index"), a
-generalization of Shapley values to sets of features/points via a Möbius transform over the
-powerset — quantifying genuine higher-order synergy rather than just summed individual effects.
-Statistical significance of accuracy differences between tree nodes is checked with a **McNemar
-test** (`mcnemar_test.py`) and binomial p-values (`p_value_calculator.py`).
+**4. Interaction tree ([`Baumstruktur.py`](src/Baumstruktur.py), [`danilo_baum.py`](src/danilo_baum.py)).**
+For *k* = 5 selected training indices, every subset (the full powerset, depth `d_max` = 5, i.e. 31
+nodes) is evaluated directly: for each subset, the model is retrained `n_exp` = 60 times on a random
+background of 50–1,000 points with the subset forced in/out, and the resulting mean test accuracy is
+stored as a tree node — depth = number of jointly considered training points.
 
-**4. Interactive visualization.** A Streamlit app (`st_app.py`) ties everything together: an
-interactive tree view (networkx + Plotly, `Baumstruktur_visualisierung.py`), distribution plots,
-and a top/bottom-attribution browser for individual FashionMNIST images.
+**5. Interactive visualization ([`st_app.py`](src/st_app.py),
+[`Baumstruktur_visualisierung.py`](src/Baumstruktur_visualisierung.py)).** A Streamlit + Plotly/
+NetworkX app renders the tree hierarchically (root = empty set, as a square; all other nodes as
+circles). Node **color** encodes accuracy for a primary test index; node **size** can dually encode
+accuracy for a second test index. Edges are annotated with McNemar-test significance, and a hover
+tooltip shows exact train indices, accuracies, and the computed interaction value.
 
-## Model & Dataset
-
-- **Dataset:** [FashionMNIST](https://github.com/zalandoresearch/fashion-mnist) (60k train / 10k
-  test grayscale images, 10 classes), loaded via `torchvision` and optionally reduced to a fixed
-  random subset for faster experimentation (`data_utils.py`).
-- **Model:** a compact CNN (`EnhancedFashionMNISTModel` in `cnn_model.py`) — 4 convolutional blocks
-  with batch normalization, global average pooling, and a small fully-connected head — trained from
-  scratch for each subset configuration.
+**6. Interaction quantification & significance
+([`interaction_shap_index.py`](src/interaction_shap_index.py),
+[`mcnemar_test.py`](src/mcnemar_test.py), [`p_value_calculator.py`](src/p_value_calculator.py)).**
+The **Faith-SHAP interaction index** (a Möbius-transform generalization of Shapley values to sets of
+points) quantifies genuine higher-order synergy on top of the tree. Each parent→child transition is
+additionally tested with a **McNemar test** (paired binary correct/incorrect classifications,
+continuity-corrected `χ² = (|b−c|−1)² / (b+c)`, α = 0.05) to check whether an accuracy change is
+statistically significant.
 
 ## Tech Stack
 
@@ -112,18 +135,75 @@ python src/Baumstruktur.py
 
 ## Results
 
-- **Top/bottom influence.** For a given test image, the training examples with the strongest
-  positive and negative influence on its prediction accuracy are visually inspectable — often
-  correlating with visual similarity or label ambiguity (see figure above).
-- **Influence distribution.** Aggregated influence scores across all test instances form a
-  bimodal distribution, separating a majority of mildly-positive, low-impact training points from a
-  smaller cluster of strongly influential ones — confirmed by k-means clustering into two centers.
-- **Interaction effects.** The Faith-SHAP interaction index on the tree structure reveals pairs/
-  sets of training examples whose joint effect deviates measurably from the sum of their individual
-  (first-order) attributions, i.e. genuine data interaction beyond classical single-point
-  attribution.
+**Attribution: top/bottom influential examples.** For a given test image, the training examples
+with the strongest positive and negative influence on its prediction accuracy are visually
+inspectable — often correlating with visual similarity or label ambiguity.
 
-*Figures above are illustrative outputs extracted from the experiment notebooks in `notebooks/`.*
+<p align="center">
+  <img src="docs/figures/top_bottom_influence.png" alt="Top and bottom influential training examples for a test sample" width="800">
+</p>
+
+**Influence distribution & clustering.** Aggregated influence scores across all test instances form
+a bimodal distribution, separating a majority of mildly-positive, low-impact training points from a
+smaller cluster of strongly influential ones — confirmed by k-means clustering into two centers.
+
+<p align="center">
+  <img src="docs/figures/influence_distribution.png" alt="Distribution of influence values across all test instances" width="440">
+  <img src="docs/figures/cluster_kmeans.png" alt="K-means clustering of influence values" width="400">
+</p>
+
+**Non-trivial interaction effects — synergy.** Training points {1642} and {4864} were analyzed for
+test index 3485: baseline accuracy (no points active) is 0.30; point {4864} alone raises it to 0.37
+(+0.07), point {1642} alone to 0.57 (+0.27). Under an additive assumption, the combination should
+reach 0.30 + 0.07 + 0.27 = **0.64**. The measured accuracy for {1642, 4864} together is **0.75** —
+0.11 above the additive expectation, confirmed significant by McNemar's test (p = 0.0026,
+χ²(1) = 9.09) and quantified as a Faith-SHAP interaction value of **+0.058**. A point that looks
+weak in isolation (+0.07) turns out essential in combination — an additive/naive pruning method
+would have discarded it.
+
+<p align="center">
+  <img src="docs/figures/synergy_case_study.png" alt="Synergy case study: interaction tree with hover tooltip showing accuracy and interaction SHAP value" width="800">
+</p>
+
+**Further case studies (see thesis for full detail):**
+- **Multi-test synergy**: {115, 1642} jointly improves accuracy for *two* different test points
+  (3485: 0.30→0.67; 4947: 0.38→0.48) beyond either point alone.
+- **Non-monotone subsets**: the pair {1642, 2437} reaches 0.683 accuracy for test 3485 — adding
+  *any* further training point to this pair only reduces it (down to 0.60–0.65), showing that larger
+  training subsets are not always better.
+- **Antagonistic, test-point-dependent effects**: the pair {1215, 2437} improves test index 4947
+  (0.22→0.47) while simultaneously *worsening* test index 1152 (0.38→0.22) — the same combination is
+  helpful or harmful depending on which prediction is being explained.
+
+**Answer to the research question.** The tree structure is a viable way to visualize interaction
+effects (practical up to ~5 jointly considered training points / 32 nodes, before visual complexity
+becomes limiting). Non-trivial synergistic, antagonistic, and test-dependent interactions were
+empirically confirmed to exist and are missed by additive attribution methods. These interactions
+translate into concrete pruning recommendations, e.g. keeping low-individual-influence points that
+are part of a synergistic pair, or preferring a small optimal subset over a larger superset.
+
+## Comparison to existing approaches
+
+| Method | Interaction effects? | Scope |
+|---|---|---|
+| Shapley value / Data Shapley | No (additive) | Exponential complexity, exact only for small sets |
+| Influence functions | No (local linear approx.) | Efficient, but misses non-linear interactions |
+| TRAK | No (pairwise scalar attribution) | Scalable, no higher-order modeling |
+| STI-KNN | Pairwise only | Exact, but limited to k-NN models, matrix view |
+| SHAPIQ | Yes, any order | Operates on input *features*, not training instances |
+| **This work** | **Yes, any order (within scalability limits)** | Training-instance level, tree visualization + Faith-SHAP quantification |
+
+## Limitations
+
+- **Combinatorial explosion**: each additional candidate training point doubles the number of tree
+  nodes; practical only for ≤5 points per tree.
+- **Compute cost**: every node requires 60 retraining runs for statistical robustness.
+- **Heuristic-dependent**: interaction discovery is limited to the candidate points selected by the
+  heuristic — relevant interactions outside that set are not found.
+- **Model-specific**: reported synergies/antagonisms are specific to the CNN architecture used and
+  may not generalize to other models.
+- **Analysis tool, not an automated pruning algorithm**: the framework informs, but does not by
+  itself execute, pruning decisions.
 
 ## Project Structure
 
@@ -160,6 +240,14 @@ the repository root as shown above — Python resolves both the sibling imports 
 
 ## Attribution
 
-- Interaction index based on **Faith-SHAP: The Faithful Shapley Interaction Index**.
-- Dataset: [FashionMNIST](https://github.com/zalandoresearch/fashion-mnist) (Zalando Research).
-- Author: Niels Nahrstedt.
+- **Dataset**: Xiao, Rasul & Vollgraf, [Fashion-MNIST: a novel image dataset for benchmarking machine
+  learning algorithms](https://arxiv.org/abs/1708.07747) (2017), Zalando Research.
+- **TRAK**: Park, Georgiev, Ilyas, Leclerc & Madry, [TRAK: Attributing Model Behavior at Scale](https://arxiv.org/abs/2303.14186) (2023).
+- **Data Shapley**: Ghorbani & Zou, [Data Shapley: Equitable Valuation of Data for Machine Learning](https://arxiv.org/abs/1904.02868) (2019).
+- **Faith-SHAP**: Tsai, Yeh & Ravikumar, [Faith-Shap: The Faithful Shapley Interaction Index](https://arxiv.org/abs/2203.00870) (2023).
+- **STI-KNN**: Belaid, El Mekki, Rabus & Hüllermeier, [Optimizing Data Shapley Interaction Calculation from O(2ⁿ) to O(tn²) for KNN Models](https://arxiv.org/abs/2304.01224) (2023).
+- **SHAPIQ**: Muschalik, Baniecki, Fumagalli, Kolpaczki, Hammer & Hüllermeier, [shapiq: Shapley Interactions for Machine Learning](https://arxiv.org/abs/2410.01649) (2024).
+- **McNemar's test**: Fagerland, Lydersen & Laake, [The McNemar test for binary matched-pairs data](https://bmcmedresmethodol.biomedcentral.com/articles/10.1186/1471-2288-13-91) (2013).
+- **Author**: Niels Nahrstedt — Forschungsarbeit, Fraunhofer IPA / Institut für Industrielle
+  Fertigung und Fabrikbetrieb, Universität Stuttgart. Supervised by Prof. Dr. Marco Huber and
+  M.Sc. Danilo Brajovic (Dec 2024 – May 2025).
