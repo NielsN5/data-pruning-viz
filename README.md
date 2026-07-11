@@ -165,15 +165,31 @@ would have discarded it.
   <img src="docs/figures/synergy_case_study.png" alt="Synergy case study: interaction tree with hover tooltip showing accuracy and interaction SHAP value" width="800">
 </p>
 
-**Further case studies (see thesis for full detail):**
-- **Multi-test synergy**: {115, 1642} jointly improves accuracy for *two* different test points
-  (3485: 0.30→0.67; 4947: 0.38→0.48) beyond either point alone.
-- **Non-monotone subsets**: the pair {1642, 2437} reaches 0.683 accuracy for test 3485 — adding
-  *any* further training point to this pair only reduces it (down to 0.60–0.65), showing that larger
-  training subsets are not always better.
-- **Antagonistic, test-point-dependent effects**: the pair {1215, 2437} improves test index 4947
-  (0.22→0.47) while simultaneously *worsening* test index 1152 (0.38→0.22) — the same combination is
-  helpful or harmful depending on which prediction is being explained.
+**Multi-test synergy.** Training points {115, 1642} jointly improve accuracy for *two* different
+test points beyond either point alone: test 3485 goes 0.30→0.67, test 4947 goes 0.38→0.48. A single
+combination can therefore be validated as broadly beneficial, not just for one prediction.
+
+<p align="center">
+  <img src="docs/figures/multi_test_synergy.png" alt="Case study: combination {115, 1642} improving accuracy for two different test points" width="800">
+</p>
+
+**Non-monotone subsets — bigger isn't always better.** The pair {1642, 2437} reaches an
+Interaction-SHAP value of **+0.058** and 0.68 accuracy for test 3485. Adding *any* further training
+point to this already-optimal pair only reduces accuracy (down to 0.60–0.65) — a pruning strategy
+that keeps adding "helpful-looking" points would overshoot the optimum found by the tree.
+
+<p align="center">
+  <img src="docs/figures/nonmonotone_subset.png" alt="Case study: the pair {1642, 2437} outperforms all larger supersets containing it" width="800">
+</p>
+
+**Antagonistic, test-point-dependent effects.** The same pair {1215, 2437} has an Interaction-SHAP
+value of **+0.061** and improves test index 4947 (0.22→0.47), while simultaneously *worsening* test
+index 1152 (0.38→0.22) — one combination, opposite effects depending on which prediction is being
+explained. This is exactly the kind of effect an aggregate, additive attribution score would hide.
+
+<p align="center">
+  <img src="docs/figures/antagonistic_case_study.png" alt="Case study: the pair {1215, 2437} helps one test point and hurts another" width="800">
+</p>
 
 **Answer to the research question.** The tree structure is a viable way to visualize interaction
 effects (practical up to ~5 jointly considered training points / 32 nodes, before visual complexity
