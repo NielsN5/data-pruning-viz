@@ -4,10 +4,13 @@ random background of additional training points."""
 
 from typing import List
 import numpy as np
+import torch
 from dataclasses import dataclass
 import itertools
 
 from cnn_model import EnhancedFashionMNISTModel
+
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 @dataclass
@@ -52,7 +55,7 @@ def get_set_influence_on_test_sample(x_test, y_test, test_idx, x_train, y_train,
         s[out_set_idcs] = 0      # entferne die anderen Indizes
 
         # Trainiere das Modell mit dem aktuellen Subset s
-        model = EnhancedFashionMNISTModel().to("cuda")
+        model = EnhancedFashionMNISTModel().to(DEVICE)
         model.fit(x_train[s.astype(bool)], y_train[s.astype(bool)], x_test, y_test)
         preds.append(model(x_test).argmax(dim=1).cpu().numpy()[test_idx])
 
@@ -123,7 +126,7 @@ def sanity_check_images(train_idcs, x_train, y_train, test_idx, x_test, y_test):
 if __name__ == "__main__":
     from data_utils import DataUtility
 
-    data_util = DataUtility(device="cuda")
+    data_util = DataUtility(device=DEVICE)
     x_train, y_train, x_test, y_test, indices = data_util.load_reduced_dataset("data/reduced_dataset_10000.csv")
     test_idx = 3485
     train_indices = [115, 5255, 269]

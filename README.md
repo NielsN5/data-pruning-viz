@@ -8,10 +8,26 @@ supervised by Prof. Dr. Marco Huber and M.Sc. Danilo Brajovic. Methodology and r
 demonstrated with a CNN trained on FashionMNIST, via an interactive Streamlit dashboard.
 
 <p align="center">
-  <img src="docs/figures/tree_visualization.png" alt="Interactive tree visualization of training-point interaction effects" width="850">
+  <img src="docs/figures/app_screenshot.png" alt="Live screenshot of the Streamlit dashboard showing the interactive tree visualization" width="850">
 </p>
-<p align="center"><em>Interactive tree view: each node is a specific combination of training points, colored by the
-resulting model accuracy on a chosen test example.</em></p>
+<p align="center"><em>The live Streamlit dashboard: each node is a specific combination of training points, colored by
+the resulting model accuracy on the selected test example (3485). Dashed red edges mark statistically
+significant McNemar-test transitions.</em></p>
+
+## Contents
+
+- [Research question](#research-question)
+- [Motivation](#motivation)
+- [Method](#method)
+- [Tech Stack](#tech-stack)
+- [Setup](#setup)
+- [Running](#running)
+- [Results](#results)
+- [Comparison to existing approaches](#comparison-to-existing-approaches)
+- [Limitations](#limitations)
+- [Project Structure](#project-structure)
+- [Attribution](#attribution)
+- [License](#license)
 
 ## Research question
 
@@ -79,14 +95,22 @@ circles). Node **color** encodes accuracy for a primary test index; node **size*
 accuracy for a second test index. Edges are annotated with McNemar-test significance, and a hover
 tooltip shows exact train indices, accuracies, and the computed interaction value.
 
+<p align="center">
+  <img src="docs/figures/tree_visualization.png" alt="Tree visualization figure from the thesis showing node color/shape encoding" width="700">
+</p>
+
 **6. Interaction quantification & significance
 ([`interaction_shap_index.py`](src/interaction_shap_index.py),
 [`mcnemar_test.py`](src/mcnemar_test.py), [`p_value_calculator.py`](src/p_value_calculator.py)).**
 The **Faith-SHAP interaction index** (a Möbius-transform generalization of Shapley values to sets of
-points) quantifies genuine higher-order synergy on top of the tree. Each parent→child transition is
-additionally tested with a **McNemar test** (paired binary correct/incorrect classifications,
-continuity-corrected `χ² = (|b−c|−1)² / (b+c)`, α = 0.05) to check whether an accuracy change is
-statistically significant.
+points, computed pairwise by default via `max_order=2`, configurable to higher orders) quantifies
+genuine synergy on top of the tree. `interaction_shap_index.py` implements two variants: a `'simple'`
+pairwise-difference heuristic (the dashboard's default) and `'faith'`, the full Faith-SHAP
+computation used to produce the case-study figures below — switch to `'faith'` in the dashboard
+sidebar to reproduce those exact values. Each parent→child transition is additionally tested with a
+**McNemar test** (paired binary correct/incorrect classifications, continuity-corrected
+`χ² = (|b−c|−1)² / (b+c)`, α = 0.05) to check whether an accuracy change is statistically
+significant.
 
 ## Tech Stack
 
@@ -99,6 +123,8 @@ statistically significant.
 | Dashboard | Streamlit |
 
 ## Setup
+
+Requires **Python 3.12** (tested; `torch==2.5.1` does not yet support 3.13).
 
 ```bash
 git clone <this-repo>
@@ -122,12 +148,17 @@ streamlit run src/st_app.py
 This opens the tree visualization, distribution plots, and top/bottom attribution browser at
 `http://localhost:8501`.
 
-**Building an interaction tree from scratch** (retrains the model many times — expect this to be
-slow without a GPU). Run from the repository root so relative data paths resolve correctly:
+**Building an interaction tree from scratch** (retrains the model many times — runs on CPU but is
+considerably faster with a CUDA GPU, auto-detected). Run from the repository root so relative data
+paths resolve correctly:
 
 ```bash
 python src/Baumstruktur.py
 ```
+
+The `__main__` block in `Baumstruktur.py` builds a small demo tree (3 training indices, depth 3 → 7
+nodes) for a quick, fast run; the thesis experiments used 5 training indices at depth 5 (31 nodes)
+with 60 repetitions per node, which takes substantially longer.
 
 **Data attribution / influence computation** is driven from the corresponding notebooks in
 `notebooks/` (e.g. the `_30_01_2025_*` and `_04_02_2025_*` experiments), which call into
@@ -156,18 +187,26 @@ smaller cluster of strongly influential ones — confirmed by k-means clustering
 test index 3485: baseline accuracy (no points active) is 0.30; point {4864} alone raises it to 0.37
 (+0.07), point {1642} alone to 0.57 (+0.27). Under an additive assumption, the combination should
 reach 0.30 + 0.07 + 0.27 = **0.64**. The measured accuracy for {1642, 4864} together is **0.75** —
-0.11 above the additive expectation, confirmed significant by McNemar's test (p = 0.0026,
-χ²(1) = 9.09) and quantified as a Faith-SHAP interaction value of **+0.058**. A point that looks
-weak in isolation (+0.07) turns out essential in combination — an additive/naive pruning method
-would have discarded it.
+0.11 above this back-of-the-envelope additive expectation, confirmed significant by McNemar's test
+(p = 0.0026, χ²(1) = 9.09). Separately, the dashboard's formal Faith-SHAP interaction index (which
+uses a different baseline convention, v(∅) = 0, rather than the measured 0.30) quantifies the same
+pair's synergy at **+0.058** — a distinct, complementary metric from the +0.11 raw deviation above,
+not the same number restated. Both agree on the conclusion: a point that looks weak in isolation
+(+0.07) turns out essential in combination — an additive/naive pruning method would have discarded
+it.
 
 <p align="center">
   <img src="docs/figures/synergy_case_study.png" alt="Synergy case study: interaction tree with hover tooltip showing accuracy and interaction SHAP value" width="800">
 </p>
 
-**Multi-test synergy.** Training points {115, 1642} jointly improve accuracy for *two* different
-test points beyond either point alone: test 3485 goes 0.30→0.67, test 4947 goes 0.38→0.48. A single
-combination can therefore be validated as broadly beneficial, not just for one prediction.
+**Combined improvement across multiple test points.** Training points {115, 1642} jointly raise
+accuracy for *two* different test points beyond either point alone: test 3485 goes 0.30→0.67, test
+4947 goes 0.38→0.48. Note the dashboard's Faith-SHAP interaction value for this pair (visible in the
+figure) is slightly *negative* (−0.007) even though both raw accuracies improve — a reminder that
+"jointly better than either alone" and "positive formal interaction index" are related but not
+identical: the interaction index isolates the deviation from an additive baseline, while the raw
+accuracies here happen to both be high already. The combination is still practically useful (broadly
+beneficial across two predictions), just not a textbook synergy by the interaction-index definition.
 
 <p align="center">
   <img src="docs/figures/multi_test_synergy.png" alt="Case study: combination {115, 1642} improving accuracy for two different test points" width="800">
@@ -207,7 +246,7 @@ are part of a synergistic pair, or preferring a small optimal subset over a larg
 | TRAK | No (pairwise scalar attribution) | Scalable, no higher-order modeling |
 | STI-KNN | Pairwise only | Exact, but limited to k-NN models, matrix view |
 | SHAPIQ | Yes, any order | Operates on input *features*, not training instances |
-| **This work** | **Yes, any order (within scalability limits)** | Training-instance level, tree visualization + Faith-SHAP quantification |
+| **This work** | **Yes, pairwise by default (Faith-SHAP `max_order` configurable to higher orders)** | Training-instance level, tree visualization + interaction quantification |
 
 ## Limitations
 
@@ -247,7 +286,9 @@ are part of a synergistic pair, or preferring a small optimal subset over a larg
 ├── data_attribution_results/      # Example attribution result CSVs
 ├── baum_strukturen/               # Generated tree pickles (not tracked in git)
 ├── notebooks/                     # Chronological experiment notebooks
-└── docs/figures/                  # Figures used in this README
+├── docs/figures/                  # Figures used in this README
+├── LICENSE                        # MIT License
+└── CITATION.cff                   # Citation metadata
 ```
 
 All modules in `src/` import each other as flat siblings (no package prefix), so run scripts from
@@ -267,3 +308,9 @@ the repository root as shown above — Python resolves both the sibling imports 
 - **Author**: Niels Nahrstedt — Forschungsarbeit, Fraunhofer IPA / Institut für Industrielle
   Fertigung und Fabrikbetrieb, Universität Stuttgart. Supervised by Prof. Dr. Marco Huber and
   M.Sc. Danilo Brajovic (Dec 2024 – May 2025).
+
+If you use or reference this work, see [`CITATION.cff`](CITATION.cff) for citation details.
+
+## License
+
+Code in this repository is released under the [MIT License](LICENSE).

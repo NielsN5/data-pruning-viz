@@ -1,5 +1,6 @@
 from typing import List
 import numpy as np
+import torch
 from dataclasses import dataclass
 import itertools
 import networkx as nx
@@ -7,6 +8,8 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import Normalize
 
 from cnn_model import EnhancedFashionMNISTModel
+
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 @dataclass
@@ -48,7 +51,7 @@ def get_set_influence_on_test_sample(x_test, y_test, test_idcs, x_train, y_train
         s[inset_train_idcs] = 1
         s[out_set_idcs] = 0
 
-        model = EnhancedFashionMNISTModel().to("cuda")
+        model = EnhancedFashionMNISTModel().to(DEVICE)
         model.fit(x_train[s.astype(bool)], y_train[s.astype(bool)], x_test, y_test)
 
         # Speichere alle Vorhersagen für den gesamten Testdatensatz
@@ -107,7 +110,7 @@ def get_set_influence_on_test_sample_duplicate(x_test, y_test, test_idcs, x_trai
         selected_indices = np.array(selected_indices)
         selected_indices = torch.tensor(selected_indices, dtype=torch.long)
 
-        model = EnhancedFashionMNISTModel().to("cuda")
+        model = EnhancedFashionMNISTModel().to(DEVICE)
         model.fit(x_train[selected_indices], y_train[selected_indices], x_test, y_test)
 
         # Speichere alle Vorhersagen für den gesamten Testdatensatz
@@ -398,7 +401,7 @@ def plot_tree_with_networkx(tree, selected_test_idx=None, use_overall_accuracy=F
 if __name__ == "__main__":
     from data_utils import DataUtility
 
-    data_util = DataUtility(device="cuda")
+    data_util = DataUtility(device=DEVICE)
     x_train, y_train, x_test, y_test, indices = data_util.load_reduced_dataset("data/reduced_dataset_10000.csv")
 
     # Mehrere Testindices definieren
