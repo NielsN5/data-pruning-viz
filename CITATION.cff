@@ -1,11 +1,13 @@
 cff-version: 1.2.0
 message: "If you reference this work, please cite it as below."
-title: "Verbesserung datenzentrierter Erklärmethoden durch baumbasierte Strukturen mit Anwendung beim Data Pruning"
-type: thesis
+title: "Tree-Based Visualization of Data Interaction Effects in Data Pruning"
+type: software
 authors:
   - family-names: "Nahrstedt"
     given-names: "Niels"
 date-released: 2025-05-10
+license: MIT
+repository-code: "https://github.com/NielsN5/data-pruning-viz"
 abstract: >
   A tree-based framework for visualizing and quantifying interaction effects
   between training examples, applied to data pruning decisions on FashionMNIST.
@@ -15,5 +17,14 @@ keywords:
   - explainable AI
   - data valuation
   - interaction effects
-institution:
-  name: "Fraunhofer Institute for Manufacturing Engineering and Automation (IPA) / University of Stuttgart"
+preferred-citation:
+  type: thesis
+  thesis-type: "Forschungsarbeit (research project)"
+  title: "Verbesserung datenzentrierter Erklärmethoden durch baumbasierte Strukturen mit Anwendung beim Data Pruning"
+  authors:
+    - family-names: "Nahrstedt"
+      given-names: "Niels"
+  year: 2025
+  month: 5
+  institution:
+    name: "Fraunhofer Institute for Manufacturing Engineering and Automation (IPA) / University of Stuttgart"
